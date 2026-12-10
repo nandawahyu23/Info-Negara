@@ -5,14 +5,37 @@ dari [REST Countries API](https://restcountries.com) (gratis, **tanpa API Key**)
 
 ## Struktur
 ```
-├── .github/workflows/php-test.yml   # GitHub Actions (push & PR ke main)
-├── src/CountryClient.php            # REST client (jangan diubah sembarangan)
-├── pages/                           # <- TARUH FITUR BARU DI SINI
-│   └── detail.php
-├── tests/                           # PHPUnit
+Info-Negara/
+├── .github/
+│   └── workflows/
+│       └── php-test.yml          # workflow GitHub Actions
+├── assets/
+│   ├── css/
+│   │   └── style.css
+│   └── js/
+│       ├── app.js
+│       └── favorites.js
+├── pages/                        # fitur tambahan
+│   ├── compare.php
+│   ├── detail.php
+│   ├── favorites.php
+│   └── statistics.php
+├── src/
+│   └── CountryClient.php         # REST client
+├── tests/
+│   ├── fixtures/
+│   │   └── negara.json
+│   ├── ApiResponseTest.php
+│   ├── ConfigTest.php
+│   ├── CountryClientTest.php
+│   └── FileTypeTest.php
+├── .env.example
+├── .gitignore
+├── composer.json
+├── phpunit.xml
 ├── config.php
 ├── index.php
-└── phpunit.xml
+└── README.md
 ```
 
 ## Menjalankan
