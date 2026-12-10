@@ -13,17 +13,6 @@ function e($value): string
     return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 }
 
-function displayValue($value): string
-{
-    $text = trim((string) $value);
-
-    if ($text === '' || in_array(strtoupper($text), ['N/A', 'NULL', '-'], true)) {
-        return 'Tidak tersedia';
-    }
-
-    return $text;
-}
-
 function validCode($code): bool
 {
     return (bool) preg_match('/^[A-Z]{2}$/', strtoupper(trim((string) $code)));
@@ -42,79 +31,26 @@ function flagUrl(array $c): string
     return validCode($kode) ? 'https://flagcdn.com/w320/' . $kode . '.png' : '';
 }
 
-function ringkas(int $n): string
-{
-    $fmt = function (float $v): string {
-        return rtrim(rtrim(number_format($v, 1, ',', '.'), '0'), ',');
-    };
+usort($all, fn($a, $b) => strcasecmp((string) ($a['nama'] ?? ''), (string) ($b['nama'] ?? '')));
 
-    if ($n >= 1000000000) return $fmt($n / 1000000000) . ' miliar';
-    if ($n >= 1000000)    return $fmt($n / 1000000) . ' juta';
-    if ($n >= 1000)       return $fmt($n / 1000) . ' ribu';
-
-    return number_format($n, 0, ',', '.');
-}
-
-// Wilayah/benua sebuah negara.
-function regionOf(array $c): string
-{
-    $r = trim((string) ($c['benua'] ?? ''));
-
-    if ($r === '') {
-        $r = trim((string) ($c['region'] ?? ''));
-    }
-
-    return $r !== '' ? $r : 'Lainnya';
-}
-
-// ---------- Statistik per wilayah (seluruh dunia) ----------
-
-$regions  = [];   // nama => ['jumlah' => n, 'populasi' => n]
-$worldPop = 0;
-
+// Data ringkas untuk JavaScript (favorit disimpan di LocalStorage, hanya kodenya).
+$data = [];
 foreach ($all as $c) {
-    $r = regionOf($c);
-    $p = (int) ($c['populasi'] ?? 0);
+    $k = strtoupper(trim((string) ($c['kode'] ?? '')));
 
-    if (!isset($regions[$r])) {
-        $regions[$r] = ['jumlah' => 0, 'populasi' => 0];
+    if (!validCode($k)) {
+        continue;
     }
 
-    $regions[$r]['jumlah']++;
-    $regions[$r]['populasi'] += $p;
-    $worldPop += $p;
+    $data[$k] = [
+        'nama'     => trim((string) ($c['nama'] ?? '')) ?: $k,
+        'ibu_kota' => trim((string) ($c['ibu_kota'] ?? '')),
+        'populasi' => (int) ($c['populasi'] ?? 0),
+        'bendera'  => flagUrl($c),
+    ];
 }
 
-ksort($regions);
-
-// ---------- Filter ----------
-
-$region = trim((string) ($_GET['region'] ?? ''));
-
-if ($region !== '' && !isset($regions[$region])) {
-    $region = '';
-}
-
-$filtered = array_values(array_filter(
-    $all,
-    fn($c) => $region === '' || regionOf($c) === $region
-));
-
-// Urutkan dari penduduk terbanyak.
-usort($filtered, fn($a, $b) => ((int) ($b['populasi'] ?? 0)) <=> ((int) ($a['populasi'] ?? 0)));
-
-$count    = count($filtered);
-$totalPop = array_sum(array_map(fn($c) => (int) ($c['populasi'] ?? 0), $filtered));
-$avgPop   = $count > 0 ? (int) round($totalPop / $count) : 0;
-$share    = $worldPop > 0 ? $totalPop / $worldPop * 100 : 0;
-
-$withPop  = array_values(array_filter($filtered, fn($c) => (int) ($c['populasi'] ?? 0) > 0));
-$biggest  = $withPop ? $withPop[0] : null;
-$smallest = $withPop ? $withPop[count($withPop) - 1] : null;
-
-$top      = array_slice($filtered, 0, 10);
-$topMax   = $top ? max(1, (int) ($top[0]['populasi'] ?? 0)) : 1;
-$maxRegionPop = $regions ? max(1, max(array_column($regions, 'populasi'))) : 1;
+$json = json_encode($data, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE);
 
 // Menu otomatis dari folder pages.
 $menu = [];
@@ -128,8 +64,6 @@ $current = basename(__FILE__);
 $cssFile    = __DIR__ . '/../assets/css/style.css';
 $cssVersion = file_exists($cssFile) ? filemtime($cssFile) : time();
 
-$label = $region !== '' ? $region : 'Seluruh dunia';
-
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -138,9 +72,9 @@ $label = $region !== '' ? $region : 'Seluruh dunia';
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
-    <meta name="description" content="Statistik jumlah negara dan penduduk, dengan filter wilayah atau benua.">
+    <meta name="description" content="Daftar negara favorit yang tersimpan di browser Anda.">
 
-    <title>Statistik Negara — Info Negara</title>
+    <title>Negara Favorit — Info Negara</title>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -186,168 +120,46 @@ $label = $region !== '' ? $region : 'Seluruh dunia';
         Semua negara
     </a>
 
-    <h1 class="page-title">Statistik negara</h1>
-    <p class="page-lead">Filter berdasarkan wilayah atau benua untuk melihat jumlah negara dan penduduknya.</p>
+    <h1 class="page-title">Negara favorit</h1>
+    <p class="page-lead">Favorit disimpan di browser ini (LocalStorage), jadi tidak perlu login.</p>
 
-    <?php if (empty($all)): ?>
+    <?php if (empty($data)): ?>
 
         <div class="state-box">
             <h2>Data negara belum bisa dimuat</h2>
             <p>Periksa koneksi internet atau pengaturan API di <code>config.php</code>.</p>
-            <a href="statistics.php" class="btn">Muat ulang</a>
+            <a href="favorites.php" class="btn">Muat ulang</a>
         </div>
 
     <?php else: ?>
 
-        <!-- FILTER -->
-        <nav class="chips" aria-label="Filter wilayah">
-            <a href="statistics.php" class="chip<?= $region === '' ? ' is-active' : '' ?>">
-                Semua <span><?= e(count($all)) ?></span>
-            </a>
-
-            <?php foreach ($regions as $name => $r): ?>
-                <a href="statistics.php?region=<?= urlencode($name) ?>" class="chip<?= $region === $name ? ' is-active' : '' ?>">
-                    <?= e($name) ?> <span><?= e($r['jumlah']) ?></span>
-                </a>
-            <?php endforeach; ?>
-        </nav>
-
-        <!-- RINGKASAN -->
-        <section aria-label="Ringkasan <?= e($label) ?>">
-            <div class="stat-grid">
-                <div class="stat">
-                    <small>Jumlah negara</small>
-                    <strong><?= e(number_format($count, 0, ',', '.')) ?></strong>
-                    <span><?= e($label) ?></span>
-                </div>
-
-                <div class="stat">
-                    <small>Total penduduk</small>
-                    <strong><?= e(ringkas($totalPop)) ?></strong>
-                    <span><?= e(number_format($totalPop, 0, ',', '.')) ?> jiwa</span>
-                </div>
-
-                <div class="stat">
-                    <small>Rata-rata per negara</small>
-                    <strong><?= e(ringkas($avgPop)) ?></strong>
-                    <span>jiwa</span>
-                </div>
-
-                <div class="stat">
-                    <small>Porsi penduduk dunia</small>
-                    <strong><?= e(number_format($share, 1, ',', '.')) ?>%</strong>
-                    <span>dari data yang tercatat</span>
-                </div>
-
-                <?php if ($biggest): ?>
-                    <div class="stat">
-                        <small>Terpadat penduduknya</small>
-                        <strong><?= e(displayValue($biggest['nama'] ?? null)) ?></strong>
-                        <span><?= e(ringkas((int) $biggest['populasi'])) ?> jiwa</span>
-                    </div>
-                <?php endif; ?>
-
-                <?php if ($smallest): ?>
-                    <div class="stat">
-                        <small>Paling sedikit penduduknya</small>
-                        <strong><?= e(displayValue($smallest['nama'] ?? null)) ?></strong>
-                        <span><?= e(ringkas((int) $smallest['populasi'])) ?> jiwa</span>
-                    </div>
-                <?php endif; ?>
-            </div>
-        </section>
-
-        <!-- PER WILAYAH -->
-        <section class="block" aria-labelledby="by-region">
-            <h2 id="by-region">Perbandingan wilayah</h2>
-
-            <div class="table-wrap">
-                <table class="tbl tbl-left">
-                    <thead>
-                        <tr>
-                            <th scope="col">Wilayah</th>
-                            <th scope="col">Negara</th>
-                            <th scope="col">Penduduk</th>
-                            <th scope="col" class="col-bar"></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php foreach ($regions as $name => $r): ?>
-                            <tr<?= $region === $name ? ' class="row-active"' : '' ?>>
-                                <th scope="row">
-                                    <a href="statistics.php?region=<?= urlencode($name) ?>"><?= e($name) ?></a>
-                                </th>
-                                <td><?= e($r['jumlah']) ?></td>
-                                <td><?= e(ringkas((int) $r['populasi'])) ?></td>
-                                <td class="col-bar">
-                                    <div class="bar"><span style="width: <?= round($r['populasi'] / $maxRegionPop * 100, 1) ?>%"></span></div>
-                                </td>
-                            </tr>
-                        <?php endforeach; ?>
-                    </tbody>
-                </table>
-            </div>
-        </section>
-
-        <!-- 10 TERPADAT -->
-        <section class="block" aria-labelledby="top-title">
-            <h2 id="top-title">10 negara terpadat — <?= e($label) ?></h2>
-
-            <?php if (empty($top)): ?>
-                <p class="muted">Tidak ada negara pada filter ini.</p>
-            <?php else: ?>
-                <ol class="rank">
-                    <?php foreach ($top as $i => $c): ?>
-                        <?php
-                        $p = (int) ($c['populasi'] ?? 0);
-                        $f = flagUrl($c);
-                        $k = strtoupper(trim((string) ($c['kode'] ?? '')));
-                        ?>
-                        <li>
-                            <span class="rank-no"><?= $i + 1 ?></span>
-
-                            <?php if ($f !== ''): ?>
-                                <img src="<?= e($f) ?>" alt="" loading="lazy" data-flag="hide-mini">
-                            <?php endif; ?>
-
-                            <div class="rank-main">
-                                <?php if (validCode($k)): ?>
-                                    <a href="detail.php?code=<?= urlencode($k) ?>"><strong><?= e(displayValue($c['nama'] ?? null)) ?></strong></a>
-                                <?php else: ?>
-                                    <strong><?= e(displayValue($c['nama'] ?? null)) ?></strong>
-                                <?php endif; ?>
-                                <div class="bar"><span style="width: <?= round($p / $topMax * 100, 1) ?>%"></span></div>
-                            </div>
-
-                            <span class="rank-val"><?= e(ringkas($p)) ?></span>
-                        </li>
+        <div class="panel">
+            <div class="add-row">
+                <label for="favSelect" class="visually-hidden">Pilih negara</label>
+                <select id="favSelect" class="field">
+                    <option value="">Pilih negara untuk ditambahkan...</option>
+                    <?php foreach ($data as $k => $d): ?>
+                        <option value="<?= e($k) ?>"><?= e($d['nama']) ?></option>
                     <?php endforeach; ?>
-                </ol>
-            <?php endif; ?>
-        </section>
-
-        <!-- DAFTAR NEGARA PADA FILTER -->
-        <section class="block" aria-labelledby="list-title">
-            <h2 id="list-title">Negara di <?= e($label) ?></h2>
-
-            <div class="mini-grid">
-                <?php foreach ($filtered as $c): ?>
-                    <?php $k = strtoupper(trim((string) ($c['kode'] ?? ''))); ?>
-                    <?php if (!validCode($k)) continue; ?>
-                    <a class="mini" href="detail.php?code=<?= urlencode($k) ?>">
-                        <span class="mini-flag">
-                            <?php if (flagUrl($c) !== ''): ?>
-                                <img src="<?= e(flagUrl($c)) ?>" alt="" loading="lazy" data-flag="hide-mini">
-                            <?php endif; ?>
-                        </span>
-                        <span>
-                            <strong><?= e(displayValue($c['nama'] ?? null)) ?></strong>
-                            <small><?= e(displayValue($c['ibu_kota'] ?? null)) ?></small>
-                        </span>
-                    </a>
-                <?php endforeach; ?>
+                </select>
+                <button type="button" class="btn" id="favAdd">Tambah ke favorit</button>
             </div>
-        </section>
+        </div>
+
+        <div class="toolbar">
+            <h2 class="toolbar-title"><span id="favCount">0</span> favorit</h2>
+            <button type="button" class="btn btn-ghost" id="favClear" hidden>Hapus semua</button>
+        </div>
+
+        <div class="fav-list" id="favList"></div>
+
+        <div class="state-box" id="favEmpty" hidden>
+            <h2>Belum ada negara favorit</h2>
+            <p>Tambahkan lewat kotak di atas, atau klik tombol favorit di halaman detail negara.</p>
+            <a href="../index.php" class="btn">Jelajahi negara</a>
+        </div>
+
+        <script type="application/json" id="countryData"><?= $json ?></script>
 
     <?php endif; ?>
 
@@ -363,6 +175,154 @@ $label = $region !== '' ? $region : 'Seluruh dunia';
 </footer>
 
 <script src="../assets/js/app.js" defer></script>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    "use strict";
+
+    var KEY = "infoNegara.favorites";
+
+    function read() {
+        try {
+            var list = JSON.parse(localStorage.getItem(KEY) || "[]");
+            if (!Array.isArray(list)) return [];
+
+            return list.filter(function (code) {
+                return /^[A-Z]{2}$/.test(code);
+            });
+        } catch (err) {
+            return [];
+        }
+    }
+
+    function write(list) {
+        try {
+            localStorage.setItem(KEY, JSON.stringify(list));
+        } catch (err) {}
+    }
+
+    function add(code) {
+        var list = read();
+
+        if (list.indexOf(code) === -1) {
+            list.push(code);
+            write(list);
+        }
+    }
+
+    function remove(code) {
+        write(read().filter(function (c) { return c !== code; }));
+    }
+
+    var list = document.getElementById("favList");
+    var dataEl = document.getElementById("countryData");
+
+    if (!list || !dataEl) return;
+
+    var data = {};
+
+    try {
+        data = JSON.parse(dataEl.textContent);
+    } catch (err) {
+        data = {};
+    }
+
+    var empty = document.getElementById("favEmpty");
+    var count = document.getElementById("favCount");
+    var select = document.getElementById("favSelect");
+    var addBtn = document.getElementById("favAdd");
+    var clearBtn = document.getElementById("favClear");
+
+    function formatNumber(n) {
+        return new Intl.NumberFormat("id-ID").format(n);
+    }
+
+    function buildItem(code) {
+        var d = data[code];
+        if (!d) return null;
+
+        var item = document.createElement("div");
+        item.className = "fav-item";
+
+        var link = document.createElement("a");
+        link.className = "fav-link";
+        link.href = "detail.php?code=" + encodeURIComponent(code);
+
+        if (d.bendera) {
+            var img = document.createElement("img");
+            img.src = d.bendera;
+            img.alt = "Bendera " + d.nama;
+            img.loading = "lazy";
+            img.addEventListener("error", function () { img.hidden = true; }, { once: true });
+            link.appendChild(img);
+        }
+
+        var text = document.createElement("span");
+
+        var name = document.createElement("strong");
+        name.textContent = d.nama;
+
+        var meta = document.createElement("small");
+        var capital = d.ibu_kota || "Ibu kota tidak tersedia";
+        var pop = d.populasi > 0 ? formatNumber(d.populasi) + " jiwa" : "Penduduk tidak tersedia";
+        meta.textContent = capital + " · " + pop;
+
+        text.appendChild(name);
+        text.appendChild(meta);
+        link.appendChild(text);
+
+        var del = document.createElement("button");
+        del.type = "button";
+        del.className = "btn btn-ghost fav-remove";
+        del.textContent = "Hapus";
+        del.setAttribute("aria-label", "Hapus " + d.nama + " dari favorit");
+        del.addEventListener("click", function () {
+            remove(code);
+            render();
+        });
+
+        item.appendChild(link);
+        item.appendChild(del);
+
+        return item;
+    }
+
+    function render() {
+        var codes = read().filter(function (c) { return data[c]; });
+
+        list.textContent = "";
+
+        codes.forEach(function (code) {
+            var item = buildItem(code);
+            if (item) list.appendChild(item);
+        });
+
+        count.textContent = codes.length;
+        empty.hidden = codes.length !== 0;
+        clearBtn.hidden = codes.length === 0;
+    }
+
+    addBtn.addEventListener("click", function () {
+        if (!select.value) {
+            select.focus();
+            return;
+        }
+
+        add(select.value);
+        select.value = "";
+        render();
+    });
+
+    clearBtn.addEventListener("click", function () {
+        if (window.confirm("Hapus semua negara favorit?")) {
+            write([]);
+            render();
+        }
+    });
+
+    render();
+});
+</script>
 
 </body>
 </html>
