@@ -153,7 +153,7 @@ $mapsUrl   = ($country && $ibuKota !== 'Tidak tersedia')
 
     <link rel="stylesheet" href="../assets/css/style.css?v=<?= $cssVersion ?>">
 </head>
-<script src="../assets/js/favorites.js" defer></script>
+
 <body>
 
 <header class="site-header">
@@ -262,11 +262,17 @@ $mapsUrl   = ($country && $ibuKota !== 'Tidak tersedia')
                 </dl>
 
                 <div class="detail-actions">
-                  <?php if (validCode($kode)): ?>
-                      <button type="button" class="btn btn-ghost" data-fav-toggle="<?= e($kode) ?>">
-                          ☆ Tambah ke favorit
-                      </button>
-                  <?php endif; ?>
+                    <?php if (validCode($kode)): ?>
+                        <button type="button" class="btn btn-ghost" id="favToggle" data-fav-toggle="<?= e($kode) ?>" aria-pressed="false">
+                            ☆ Tambah ke favorit
+                        </button>
+                    <?php endif; ?>
+
+                    <?php if ($mapsUrl !== ''): ?>
+                        <a href="<?= e($mapsUrl) ?>" class="btn" target="_blank" rel="noopener noreferrer">
+                            Lihat <?= e($ibuKota) ?> di peta
+                        </a>
+                    <?php endif; ?>
 
                     <a href="../index.php" class="btn btn-ghost">Cari negara lain</a>
                 </div>
@@ -314,6 +320,74 @@ $mapsUrl   = ($country && $ibuKota !== 'Tidak tersedia')
 </footer>
 
 <script src="../assets/js/app.js?v=<?= $jsVersion ?>" defer></script>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    "use strict";
+
+    var KEY = "infoNegara.favorites";
+
+    function read() {
+        try {
+            var list = JSON.parse(localStorage.getItem(KEY) || "[]");
+            if (!Array.isArray(list)) return [];
+
+            return list.filter(function (code) {
+                return /^[A-Z]{2}$/.test(code);
+            });
+        } catch (err) {
+            return [];
+        }
+    }
+
+    function write(list) {
+        try {
+            localStorage.setItem(KEY, JSON.stringify(list));
+        } catch (err) {}
+    }
+
+    function has(code) {
+        return read().indexOf(code) !== -1;
+    }
+
+    function add(code) {
+        var list = read();
+
+        if (list.indexOf(code) === -1) {
+            list.push(code);
+            write(list);
+        }
+    }
+
+    function remove(code) {
+        write(read().filter(function (c) { return c !== code; }));
+    }
+
+    var btn = document.getElementById("favToggle");
+    if (!btn) return;
+
+    var code = btn.dataset.favToggle;
+
+    function paint() {
+        var on = has(code);
+
+        btn.textContent = on ? "★ Hapus dari favorit" : "☆ Tambah ke favorit";
+        btn.setAttribute("aria-pressed", on ? "true" : "false");
+    }
+
+    btn.addEventListener("click", function () {
+        if (has(code)) {
+            remove(code);
+        } else {
+            add(code);
+        }
+
+        paint();
+    });
+
+    paint();
+});
+</script>
 
 </body>
 </html>
